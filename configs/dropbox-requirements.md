@@ -1,6 +1,6 @@
 # Dropbox Installation Requirements
 
-This information was copied from the Dropbox website to consolidate all relevant info into one document for convenience.
+This information was copied from various pages on the Dropbox website to consolidate all relevant info into one document for convenience.
 
 ## Base Requirements
 

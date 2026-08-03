@@ -17,13 +17,50 @@
                  〖VIDEO HOSTING SYSTEM〗
 ```
 
-VHS (Video Hosting System) is a simple digital signage client installer and runtime setup for Kubuntu 26.04 LTS running KDE Plasma 6.6.4 on Wayland. It uses a locally synced Dropbox folder structure to generate a playlist when the media folder contents change, and MPV loops the playlist in fullscreen automatically through systemd user services without any user intervention on the TV client.
+CONTENTS
+
+- [VHS TV Client](#vhs-tv-client)
+  - [About This Version](#about-this-version)
+    - [Resources](#resources)
+    - [Hardware Info](#hardware-info)
+    - [Acer CXI2 Supported Video Quality](#acer-cxi2-supported-video-quality)
+    - [OS Installation Hardware Prep](#os-installation-hardware-prep)
+    - [OS Selection: Kubuntu 26.04 LTS (Minimal)](#os-selection-kubuntu-2604-lts-minimal)
+  - [Installation](#installation)
+    - [TV Client Prerequisites](#tv-client-prerequisites)
+    - [Installation Workflow](#installation-workflow)
+      - [Recommended Pre-Deployment Testing](#recommended-pre-deployment-testing)
+    - [What the installer creates](#what-the-installer-creates)
+  - [Service model](#service-model)
+    - [Visual Service Model Flowchart](#visual-service-model-flowchart)
+  - [Expected behavior](#expected-behavior)
+  - [Troubleshooting](#troubleshooting)
+    - [Remote Management](#remote-management)
+    - [Video Performance Issues](#video-performance-issues)
+      - [Confirm Media File Codec](#confirm-media-file-codec)
+      - [Check MPV User Service Logs](#check-mpv-user-service-logs)
+        - [10 Most Recent Logs](#10-most-recent-logs)
+    - [The script says the TV folder does not exist](#the-script-says-the-tv-folder-does-not-exist)
+      - [VHS Dropbox Folder Layout](#vhs-dropbox-folder-layout)
+    - [The watcher service starts, but mpv does not](#the-watcher-service-starts-but-mpv-does-not)
+      - [User Service Status Command Syntax](#user-service-status-command-syntax)
+      - [Healthy \& Active Service Example](#healthy--active-service-example)
+    - [Nothing starts after login](#nothing-starts-after-login)
+  - [Future Versions](#future-versions)
+    - [Script Updates](#script-updates)
+    - [Custom Installation Image (.iso)](#custom-installation-image-iso)
+
+VHS (Video Hosting System) is a simple digital signage client installer and runtime setup for Kubuntu 26.04 LTS running KDE Plasma 6.6.4 on Wayland. It uses a locally synced Dropbox folder structure to generate a playlist when the media folder contents change, and MPV loops the playlist in fullscreen automatically through systemd user services without any user intervention on the TV client. The user(s) simply upload their videos to a shared Dropbox folder to have them play on their digital signage TV clients.
 
 ## About This Version
 
 This version is designed to be run after Dropbox is already installed on the client and the [VHS folder structure](./README.md#vhs-dropbox-folder-layout) has already been created in Dropbox. The installer asks for the TV number (TV-XX), verifies the corresponding `~/Dropbox/VHS/TV-XX` exists locally, then creates the local scripts and systemd user services needed to keep playback running automatically.
 
-> Dropbox allows syncing up to 3 devices for free. Adding a fourth VHS TV client will require a subscription.
+> :warning: Dropbox allows syncing up to 3 devices for free. Adding a fourth VHS TV client will require a subscription.
+
+### Resources
+
+There is a TV client configuration checklist to assist with the initial manual configuration. There is also a User Guide to provide to users if you are a technical person setting this up for someone else.
 
 ### Hardware Info
 
@@ -50,9 +87,9 @@ This will provide a much better chance of zero-stutter looping on this hardware.
 
 ### OS Installation Hardware Prep
 
-Removed the Write Protect screw from the motherboard, followed the [Mr. Chromebox guides](https://docs.mrchromebox.tech/docs/boot-modes/recovery.html) to enable developer mode, remove ChromeOS, and enable new OS installation.
+I removed the [Write Protect screw](https://docs.mrchromebox.tech/images/wp/mccloud_wp.jpg) from the motherboard, then followed the [Mr. Chromebox guides](https://docs.mrchromebox.tech/docs/boot-modes/recovery.html) to enable developer mode, remove ChromeOS, and enable new OS installation.
 
-#### OS Selection: Kubuntu 26.04 LTS (Minimal)
+### OS Selection: Kubuntu 26.04 LTS (Minimal)
 
 The Dropbox tray icon needs a desktop environment that supports AppIndicator, which desktop apps use to display icons in the system tray. Not all desktop environments support AppIndicator natively.
 
@@ -61,22 +98,7 @@ The following desktop environments generally support AppIndicator:
 - Unity
 - KDE Plasma
 
-Kubuntu provides the KDE Plasma DE on an Ubuntu base and the 26.04 Long Term Support (LTS) version is supported with security and maintenance updates, until April 2029.
-
-## Future Versions
-
-The current version requires a good bit of manual configuration. The ultimate goal is to have a streamlined client installation workflow with minimal manual tasks.
-
-### Script Updates
-
-I plan to implement the following changes to the `vhs-client.sh` script:
-
-- Interactive Dropbox installation using `dropboxd` command output
-- Automated Dropbox folder selective sync exclusion to remove unnecessary folders
-
-### Custom Installation Image (.iso)
-
-I also plan to bake all tv client [manual configs](./configs/tv-client-config.md) into an .iso installation image that don't require an interactive process (authentication), unique value (hostname). For those that do, I will provide a mechanism in the script to overwrite a default value provided by the image with a unique one provided interactively when running the script.
+Kubuntu provides the KDE Plasma Deskop Environment on an Ubuntu base, and the 26.04 Long Term Support (LTS) version is supported with security and maintenance updates until April 2029.
 
 ## Installation
 
@@ -159,11 +181,62 @@ The script also enables both services with `systemctl --user enable --now`, so t
 
 The playlist watcher is responsible for rebuilding `playlist.m3u` whenever files in `Now-Playing/media` change. The mpv kiosk service depends on the watcher service and starts only when the playlist exists. This keeps the playback flow simple and repeatable.
 
+### Visual Service Model Flowchart
+
+```mermaid
+flowchart TD
+  subgraph Boot["Kubuntu 26.04 LTS + KDE Plasma 6.6.4 (Wayland)"]
+    SDDM["SDDM\n (Auto-login)"]
+    Session["Plasma Wayland session"]
+    GraphicalTarget["graphical-session.target"]
+  end
+
+  subgraph User["backline user session"]
+    DropboxApp["Dropbox App + daemon"]
+    DropboxFolder["~/Dropbox/VHS/TV-XX/"]
+    MediaDir["Now-Playing/media/"]
+    Playlist["Now-Playing/playlist.m3u"]
+    SystemdUser["systemd --user"]
+  end
+
+  subgraph VHS["VHS node runtime"]
+    Watcher["watch-playlist.service"]
+    Builder["build-playlist.sh"]
+    Reload["reload-mpv.sh"]
+    Player["mpv-kiosk.service"]
+    MPV["mpv\nfullscreen kiosk player"]
+  end
+
+  SDDM --> Session
+  Session --> GraphicalTarget
+  GraphicalTarget --> SystemdUser
+
+  DropboxApp --> DropboxFolder
+  DropboxFolder --> MediaDir
+  MediaDir --> Builder
+  Builder --> Playlist
+  Playlist --> Reload
+  Reload --> MPV
+
+  SystemdUser --> Watcher
+  SystemdUser --> Player
+  Watcher --> Builder
+  Watcher --> Reload
+  Player --> MPV
+
+  Player --> Playlist
+  MPV --> Session
+```
+
 ## Expected behavior
 
 When you add or remove media files in a TV's media folder on Dropbox `Dropbox/VHS/TV-XX/Now-Playing/media`, the watcher on the TV client notices the change, rebuilds `playlist.m3u`, and tells mpv to reload the playlist. mpv stays in fullscreen loop mode and continues playing without manual intervention.
 
 ## Troubleshooting
+
+### Remote Management
+
+I already use [Tailscale](https://tailscale.com/) for remote management of other machines, so I installed and configured Tailscale for the VHS TV clients. This allows me to use remote SSH connections to monitor and troubleshoot as needed.
 
 ### Video Performance Issues
 
@@ -242,3 +315,29 @@ Jun 16 18:19:01 TV-02 watch-playlist.sh[1711]: Watches established.
 ### Nothing starts after login
 
 Confirm that the services were enabled with `systemctl --user enable --now` and that the user session manager is running normally. Look for `preset: enabled` in the `Loaded:` section of the output of the `systemctl --user status [SERVICENAME.SERVICE]` command.
+
+```bash
+● tv-02-watch-playlist.service - TV-02 Dropbox playlist watcher
+     Loaded: loaded (/home/user/.config/systemd/user/tv-02-watch-playlist.service; enabled; preset: enabled)
+```
+
+## Future Versions
+
+The current version of VHS requires a lot of manual configuration on the TV clients. The ultimate goal is to have a streamlined client installation workflow with minimal manual tasks.
+
+I am also researching or working on:
+
+- TV client monitoring, logs, and alerts.
+- Alternatives to Dropbox
+  - LAN-based network file share server
+
+### Script Updates
+
+I plan to implement the following changes to the `vhs-client.sh` script:
+
+- Interactive Dropbox installation using `dropboxd` command output
+- Automated Dropbox folder selective sync exclusion to remove unnecessary folders
+
+### Custom Installation Image (.iso)
+
+I also plan to bake all tv client [manual configs](./configs/tv-client-config.md) into an .iso installation image that don't require an interactive process (i.e. authentication), or unique value (i.e. hostname). For those that do, I will provide a mechanism in the script to overwrite a default value provided by the image with a unique value provided interactively when running the script.

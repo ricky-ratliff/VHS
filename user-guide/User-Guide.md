@@ -104,10 +104,10 @@ This will provide a much better chance of zero-stutter looping on this hardware.
 - Processor: Intel Celeron 3205U 1.5 GHz
 - GPU: Intel HD Graphics (Broadwell GT1)
 - RAM: 4 GB DDR3L SDRAM
-- Storage: 16 GB (6 GB used, 6 GB avail. post-install)
+- Storage: 16 GB (8 GB used, 8 GB avail. post-install)
 - Video: HDMI, DisplayPort
 - Networking: Ethernet, WiFi (802.11 AC)
-  - Using Wi-Fi
+  - Using Wi-Fi, Remote Management over Tailscale SSH
 
 ---
 Developed for my friends at [Backline Music Hall ♡](https://www.backlinemusichall.com)
