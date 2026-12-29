@@ -17,39 +17,6 @@
                  〖VIDEO HOSTING SYSTEM〗
 ```
 
-CONTENTS
-
-- [VHS TV Client](#vhs-tv-client)
-  - [About This Version](#about-this-version)
-    - [Resources](#resources)
-    - [Hardware Info](#hardware-info)
-    - [Acer CXI2 Supported Video Quality](#acer-cxi2-supported-video-quality)
-    - [OS Installation Hardware Prep](#os-installation-hardware-prep)
-    - [OS Selection: Kubuntu 26.04 LTS (Minimal)](#os-selection-kubuntu-2604-lts-minimal)
-  - [Installation](#installation)
-    - [TV Client Prerequisites](#tv-client-prerequisites)
-    - [Installation Workflow](#installation-workflow)
-      - [Recommended Pre-Deployment Testing](#recommended-pre-deployment-testing)
-    - [What the installer creates](#what-the-installer-creates)
-  - [Service model](#service-model)
-    - [Visual Service Model Flowchart](#visual-service-model-flowchart)
-  - [Expected behavior](#expected-behavior)
-  - [Troubleshooting](#troubleshooting)
-    - [Remote Management](#remote-management)
-    - [Video Performance Issues](#video-performance-issues)
-      - [Confirm Media File Codec](#confirm-media-file-codec)
-      - [Check MPV User Service Logs](#check-mpv-user-service-logs)
-        - [10 Most Recent Logs](#10-most-recent-logs)
-    - [The script says the TV folder does not exist](#the-script-says-the-tv-folder-does-not-exist)
-      - [VHS Dropbox Folder Layout](#vhs-dropbox-folder-layout)
-    - [The watcher service starts, but mpv does not](#the-watcher-service-starts-but-mpv-does-not)
-      - [User Service Status Command Syntax](#user-service-status-command-syntax)
-      - [Healthy \& Active Service Example](#healthy--active-service-example)
-    - [Nothing starts after login](#nothing-starts-after-login)
-  - [Future Versions](#future-versions)
-    - [Script Updates](#script-updates)
-    - [Custom Installation Image (.iso)](#custom-installation-image-iso)
-
 VHS (Video Hosting System) is a simple digital signage client installer and runtime setup for Kubuntu 26.04 LTS running KDE Plasma 6.6.4 on Wayland. It uses a locally synced Dropbox folder structure to generate a playlist when the media folder contents change, and MPV loops the playlist in fullscreen automatically through systemd user services without any user intervention on the TV client. The user(s) simply upload their videos to a shared Dropbox folder to have them play on their digital signage TV clients.
 
 ## About This Version

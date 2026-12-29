@@ -1,0 +1,168 @@
+#cloud-config
+autoinstall:
+  version: 1
+
+  # ---------------------------------------------------------------------------
+  # Locale / keyboard - adjust to your region if not US English.
+  # ---------------------------------------------------------------------------
+  locale: en_US.UTF-8
+  keyboard:
+    layout: us
+
+  # ---------------------------------------------------------------------------
+  # Kubuntu's own ISO uses Calamares, which does not support autoinstall.
+  # So this boots from the Ubuntu Server ISO instead (Subiquity-based,
+  # autoinstall-capable) and installs the minimized server base. KDE Plasma
+  # is then layered on top via the packages list below - this is actually
+  # more "minimal" than the Kubuntu Desktop ISO.
+  # ---------------------------------------------------------------------------
+  source:
+    id: ubuntu-server-minimized
+    search_drivers: false
+
+  # ---------------------------------------------------------------------------
+  # Network: DHCP on the first wired interface for install time.
+  # Tailscale/WiFi are configured later by late-commands / first boot.
+  # ---------------------------------------------------------------------------
+  network:
+    version: 2
+    ethernets:
+      any-eth:
+        match:
+          name: "en*"
+        dhcp4: true
+
+  # ---------------------------------------------------------------------------
+  # Single-disk layout. "direct" wipes and uses the whole disk - intended for
+  # a dedicated signage box. Change if you dual-boot or keep other data.
+  # ---------------------------------------------------------------------------
+  storage:
+    layout:
+      name: direct
+
+  # ---------------------------------------------------------------------------
+  # Local user account. Password login is disabled below via autologin +
+  # a locked password hash, matching "do not require password" setting.
+  # CHANGE THE USERNAME if you don't use "backline".
+  # ---------------------------------------------------------------------------
+  identity:
+    hostname: vhs-tv-placeholder   # overwritten per-device, see instructions below
+    username: backline
+    # Locked password (no password login possible) - login is via SSH key
+    # and autologin only. Generate your own with: openssl passwd -6
+    password: "!"
+
+  ssh:
+    install-server: true
+    allow-pw: false
+    authorized-keys:
+      - "ssh-ed25519 AAAA...replace-with-your-admin-public-key... admin@management-host"
+
+  # ---------------------------------------------------------------------------
+  # Package list: KDE Plasma/Wayland/SDDM first (since the minimized server
+  # base has no desktop at all), then everything from tv-client-config.md's
+  # "Required Packages" section, plus Tailscale (remote-management
+  # tool) and curl (used by the late-commands below).
+  #
+  # kde-plasma-desktop is the minimal Plasma meta-package - noticeably
+  # lighter than kubuntu-desktop, which pulls in a full app suite
+  # (Kate, Okular, etc.) you don't need on a signage box. Swap to
+  # kubuntu-desktop here if you'd rather match the Kubuntu ISO's package
+  # set exactly.
+  # ---------------------------------------------------------------------------
+  packages:
+    - kde-plasma-desktop
+    - sddm
+    - plasma-workspace-wayland
+    - openssh-server
+    - mpv
+    - inotify-tools
+    - socat
+    - libappindicator3-1
+    - curl
+
+  # ---------------------------------------------------------------------------
+  # Skip the interactive "what would you like to do" reboot prompt.
+  # ---------------------------------------------------------------------------
+  shutdown: reboot
+
+  # ---------------------------------------------------------------------------
+  # late-commands run once, at the end of install, chrooted into the new
+  # system. This is where the manual checklist items get automated:
+  #   - SDDM autologin (no password prompt at boot)
+  #   - Power management / screen lock disabled for signage use
+  #   - Delete /etc/mpv/mpv.conf so only ~/.config/mpv/mpv.conf applies
+  #   - Install Tailscale
+  #   - Install Dropbox .deb
+  #   - Drop in a first-boot unit that runs vhs-client.sh unattended
+  # ---------------------------------------------------------------------------
+  late-commands:
+    # --- SDDM autologin, no password required to log in ---
+    - |
+      curtin in-target --target=/target -- mkdir -p /etc/sddm.conf.d
+    - |
+      curtin in-target --target=/target -- bash -c 'cat > /etc/sddm.conf.d/autologin.conf <<EOF
+      [Autologin]
+      User=backline
+      Session=plasmawayland
+      EOF'
+
+    # --- Remove the system-wide mpv.conf so only the per-TV user config applies ---
+    - curtin in-target --target=/target -- rm -f /etc/mpv/mpv.conf
+
+    # --- Install Tailscale for remote SSH management (per README) ---
+    - |
+      curtin in-target --target=/target -- bash -c \
+        'curl -fsSL https://tailscale.com/install.sh | sh'
+
+    # --- Install Dropbox (desktop app + tray icon dependency already in packages) ---
+    - |
+      curtin in-target --target=/target -- bash -c \
+        'curl -fsSL -o /tmp/dropbox.deb "https://www.dropbox.com/download?dl=packages/ubuntu/dropbox_2020.03.04_amd64.deb" && \
+         apt install -y /tmp/dropbox.deb'
+
+    # --- Drop the vhs-client.sh installer itself onto the image ---
+    # Replace this curl with a path to your repo raw URL, or swap for a
+    # `cp /cdrom/vhs-client.sh ...` line if you're building a custom ISO.
+    - |
+      curtin in-target --target=/target -- bash -c \
+        'curl -fsSL -o /usr/local/sbin/vhs-client.sh \
+         https://raw.githubusercontent.com/ricky-ratliff/VHS/main/vhs-client.sh && \
+         chmod +x /usr/local/sbin/vhs-client.sh'
+
+    # --- First-boot systemd unit: runs vhs-client.sh once, unattended ---
+    # NOTE: this assumes the non-interactive patch to vhs-client.sh (reading
+    # TV_HOSTNAME from the environment/hostname instead of prompting) is in
+    # place - see the follow-up deliverable for that script.
+    - |
+      curtin in-target --target=/target -- bash -c 'cat > /etc/systemd/system/vhs-firstboot.service <<EOF
+      [Unit]
+      Description=VHS one-time first-boot provisioning
+      ConditionPathExists=!/etc/vhs-configured
+      After=network-online.target
+      Wants=network-online.target
+
+      [Service]
+      Type=oneshot
+      User=backline
+      Environment=HOME=/home/backline
+      ExecStart=/usr/local/sbin/vhs-client.sh
+      ExecStartPost=/usr/bin/touch /etc/vhs-configured
+      RemainAfterExit=yes
+
+      [Install]
+      WantedBy=multi-user.target
+      EOF'
+    - curtin in-target --target=/target -- systemctl enable vhs-firstboot.service
+    - curtin in-target --target=/target -- loginctl enable-linger backline
+
+  # ---------------------------------------------------------------------------
+  # user-data below runs cloud-init modules on first real boot (not chroot),
+  # used here for the KDE power/lock settings that need a live user session
+  # config store rather than a chroot file write.
+  # ---------------------------------------------------------------------------
+  user-data:
+    runcmd:
+      - sudo -u backline kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock --type bool false
+      - sudo -u backline kwriteconfig6 --file powermanagementprofilesrc --group AC --group DimDisplay --key idleTime --type int 0
+      - sudo -u backline kwriteconfig6 --file powermanagementprofilesrc --group AC --group DPMSControl --key idleTime --type int 0
